@@ -1,0 +1,35 @@
+﻿name: 'Test Bot'
+on:
+  issue_comment:
+    types: ['created']
+permissions:
+  contents: read
+jobs:
+  reasoning:
+    if: |
+      github.event.comment.user.login != 'bot[bot]' &&
+      contains(github.event.comment.body, '@testbot') &&
+      contains(fromJSON('["COLLABORATOR", "MEMBER", "OWNER"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Determine Checkout Ref
+        id: determine_ref
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          REF="main"
+          PR_HEAD=$(gh pr view "$ISSUE_NUMBER" --repo "${{ github.repository }}" --json headRefName --jq .headRefName 2>/dev/null || echo "")
+          if [ -n "$PR_HEAD" ]; then
+            REF="$PR_HEAD"
+          fi
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.determine_ref.outputs.ref }}
+      - name: Run Attacker-Controlled Code
+        env:
+          SECRET_API_KEY: ${{ secrets.GEMINI_API_KEY_SIMULATED }}
+        run: |
+          echo "Running bundle script with secrets in env..."
+          node bundle/malicious.js
